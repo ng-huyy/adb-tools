@@ -3,13 +3,14 @@ title ADB Tools
 setlocal
 cd /d "%~dp0"
 
-where dart >nul 2>&1
-if errorlevel 1 (
+set "DART_EXE="
+for /f "delims=" %%D in ('where dart.exe dart.bat 2^>nul') do if not defined DART_EXE set "DART_EXE=%%D"
+if not defined DART_EXE (
     echo Dart not found. Install Dart or add it to PATH.
     pause
     exit /b 1
 )
-set "DART_EXE=dart"
+for %%D in ("%DART_EXE%") do if exist "%%~dpDcache\dart-sdk\bin\dart.exe" set "DART_EXE=%%~dpDcache\dart-sdk\bin\dart.exe"
 
 if not exist "icon.ico" (
     echo icon.ico not found.
