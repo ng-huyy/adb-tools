@@ -230,6 +230,18 @@ Future<List<String>?> waitForWifiDevices({
   }
 }
 
+Future<void> clearDeviceScreen() async {
+  if (stdout.supportsAnsiEscapes) {
+    stdout.write('\x1B[2J\x1B[H');
+  } else if (Platform.isWindows) {
+    final process = await Process.start('cmd', [
+      '/c',
+      'cls',
+    ], mode: ProcessStartMode.inheritStdio);
+    await process.exitCode;
+  }
+}
+
 Future<String?> selectDevice(List<String> deviceIds) async {
   if (!stdin.hasTerminal || !stdout.hasTerminal) {
     stderr.writeln(tr('terminalRequired'));
@@ -247,6 +259,7 @@ Future<String?> selectDevice(List<String> deviceIds) async {
       deviceIds = devices;
       selected = 0;
     }
+    await clearDeviceScreen();
     stdout.writeln(tr('deviceCount', [deviceIds.length]));
     for (var i = 0; i < deviceIds.length; i++) {
       stdout.writeln(
