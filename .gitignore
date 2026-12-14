@@ -1,5 +1,6 @@
 /scrcpy
 /config.json
 /main.exe
-/test
+/test/*
+!/test/keep_awake_test.dart
 *.lnk

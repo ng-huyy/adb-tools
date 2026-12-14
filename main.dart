@@ -23,7 +23,11 @@ String deviceLabel(String id) {
   return id;
 }
 
-void saveDeviceName(String id, String name, {File? destination}) {
+void updateDeviceConfig(
+  String id,
+  Map<String, dynamic> changes, {
+  File? destination,
+}) {
   final file = destination ?? configFile;
   final latest = jsonDecode(file.readAsStringSync()) as Map<String, dynamic>;
   final entries = latest['devices'];
@@ -31,14 +35,90 @@ void saveDeviceName(String id, String name, {File? destination}) {
     throw FormatException(tr('devicesArray'));
   }
   final devices = List<dynamic>.from(entries as List? ?? []);
-  devices.removeWhere((entry) => entry is Map && entry['id'] == id);
-  if (name.trim().isNotEmpty) devices.add({'id': id, 'name': name.trim()});
+  final index = devices.indexWhere(
+    (entry) => entry is Map && entry['id'] == id,
+  );
+  final device = <String, dynamic>{
+    if (index >= 0) ...Map<String, dynamic>.from(devices[index] as Map),
+    'id': id,
+    ...changes,
+  };
+  device.removeWhere((key, value) => value == null);
+  if (index >= 0) {
+    devices[index] = device;
+  } else {
+    devices.add(device);
+  }
   latest['devices'] = devices;
   file.writeAsStringSync(
     '${const JsonEncoder.withIndent('  ').convert(latest)}\n',
     flush: true,
   );
   appConfig = latest;
+}
+
+void saveDeviceName(String id, String name, {File? destination}) {
+  updateDeviceConfig(id, {
+    'name': name.trim().isEmpty ? null : name.trim(),
+  }, destination: destination);
+}
+
+Future<bool> keepAwakeEnabled(String id, {AdbRunner adb = runAdb}) async {
+  final arguments = [
+    '-s',
+    id,
+    'shell',
+    'settings',
+    'get',
+    'global',
+    'stay_on_while_plugged_in',
+  ];
+  final result = await adb(arguments);
+  if (result.exitCode != 0) {
+    throw ProcessException(
+      'adb',
+      arguments,
+      '${tr('adbFailed', [result.exitCode])} ${result.stderr}',
+    );
+  }
+  final value = result.stdout.toString().trim();
+  if (value == 'null') return false;
+  final setting = int.tryParse(value);
+  if (setting == null || setting < 0) {
+    throw ProcessException('adb', arguments, tr('invalidAwakeState', [value]));
+  }
+  return setting != 0;
+}
+
+Future<void> applyKeepAwake(
+  String id,
+  bool enabled, {
+  AdbRunner adb = runAdb,
+}) async {
+  final arguments = [
+    '-s',
+    id,
+    'shell',
+    'settings',
+    'put',
+    'global',
+    'stay_on_while_plugged_in',
+    enabled ? '7' : '0',
+  ];
+  final result = await adb(arguments);
+  if (result.exitCode != 0) {
+    throw ProcessException(
+      'adb',
+      arguments,
+      '${tr('adbFailed', [result.exitCode])} ${result.stderr}',
+    );
+  }
+}
+
+Future<void> toggleKeepAwake(String id, {AdbRunner adb = runAdb}) async {
+  final enabled = !await keepAwakeEnabled(id, adb: adb);
+  await applyKeepAwake(id, enabled, adb: adb);
+  stdout.writeln('${enabled ? '[v]' : '[x]'} ${tr('keepAwake')}');
 }
 
 void renameDevice(String id, {int Function()? readKey}) {
@@ -106,14 +186,13 @@ Future<List<String>> readScrcpyOptions() async {
   if (config['devices'] != null && config['devices'] is! List) {
     throw FormatException(tr('devicesArray'));
   }
-  for (final key in ['show_screen', 'stay-awake', 'no-audio']) {
+  for (final key in ['show_screen', 'no-audio']) {
     if (config.containsKey(key) && config[key] is! bool) {
       throw FormatException(tr('boolValue', [key]));
     }
   }
   return [
     if (config['show_screen'] == false) '--turn-screen-off',
-    if (config['stay-awake'] == true) '--stay-awake',
     if (config['no-audio'] == true) '--no-audio',
   ];
 }
@@ -180,7 +259,23 @@ Future<List<String>> connectedDevices() async {
 }
 
 Future<bool> deviceMenu(String? id, {int Function()? readKey}) async {
+  bool? awake;
+  if (id != null) {
+    try {
+      awake = await keepAwakeEnabled(id);
+    } on ProcessException catch (error) {
+      stderr.writeln(tr('adbError', [error.message]));
+    } on TimeoutException {
+      stderr.writeln(tr('adbTimeout'));
+    }
+  }
   final actions = [
+    if (id != null)
+      awake == null
+          ? '[?] ${tr('keepAwake')}'
+          : awake
+          ? 'Stop awake'
+          : 'Start awake',
     if (id == null) tr('exit'),
     if (id != null) tr('renameAction'),
     tr('wifiConnect'),
@@ -189,13 +284,17 @@ Future<bool> deviceMenu(String? id, {int Function()? readKey}) async {
   final choice = chooseMenu(actions, readKey: readKey);
   if (choice == null) return false;
   if (id == null && choice == 0) return false;
-  if (id != null && choice == 0) {
+  if (id != null && choice == 1) {
     renameDevice(id, readKey: readKey);
     return true;
   }
   try {
+    if (id != null && choice == 0) {
+      await toggleKeepAwake(id);
+      return true;
+    }
     await wifiMenu(
-      pair: choice == 2,
+      pair: choice == (id == null ? 2 : 3),
       readKey: readKey,
       keyAvailable: readKey == null
           ? null
@@ -215,6 +314,10 @@ Future<bool> deviceMenu(String? id, {int Function()? readKey}) async {
     stderr.writeln(tr('adbError', [error.message]));
   } on TimeoutException {
     stderr.writeln(tr('adbTimeout'));
+  } on FileSystemException catch (error) {
+    stderr.writeln(tr('readError', [error.message]));
+  } on FormatException catch (error) {
+    stderr.writeln(tr('invalidConfig', [error.message]));
   }
   return true;
 }
@@ -272,9 +375,11 @@ Future<String?> selectDevice(List<String> deviceIds) async {
       final input = stdin.readLineSync()?.trim().toLowerCase();
       if (input == null || input == 'q') return null;
       if (input == 'm') {
+        final previousId = deviceIds[selected];
         await deviceMenu(deviceIds.isEmpty ? null : deviceIds[selected]);
         deviceIds = await connectedDevices();
-        selected = 0;
+        selected = deviceIds.indexOf(previousId);
+        if (selected < 0) selected = 0;
       } else {
         final index = int.tryParse(input);
         if (index != null && index > 0 && index <= deviceIds.length)
@@ -286,12 +391,14 @@ Future<String?> selectDevice(List<String> deviceIds) async {
     if (key == 27 || key == 3 || key == 113 || key == 81) return null;
     if (key == 13 && deviceIds.isNotEmpty) return deviceIds[selected];
     if (key == 9) {
+      final previousId = deviceIds[selected];
       await deviceMenu(
         deviceIds.isEmpty ? null : deviceIds[selected],
         readKey: readKey,
       );
       deviceIds = await connectedDevices();
-      selected = 0;
+      selected = deviceIds.indexOf(previousId);
+      if (selected < 0) selected = 0;
     } else if (key == 0 || key == 224) {
       final arrow = readKey();
       if (deviceIds.isNotEmpty) {
