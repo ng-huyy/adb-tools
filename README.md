@@ -148,6 +148,7 @@ Khi scrcpy đang chạy, chuyển về terminal ADB Tools và bấm **Tab** đ�
 
 Dùng ↑/↓ và Enter để chọn mục, Q/Esc để quay lại:
 
+- **Start awake / Stop awake:** đọc trạng thái trực tiếp từ thiết bị khi mở menu. Đang bật hiện Stop awake, đang tắt hiện Start awake. Enter để đổi trạng thái; đóng menu vẫn giữ thiết bị đã chọn.
 - **Đổi tên:** đổi tên thiết bị đang chọn (chỉ hiện khi có thiết bị).
 - **Kết nối ADB Wi-Fi:** chạy `adb mdns services`, liệt kê các dịch vụ kết nối Wi-Fi, rồi chạy `adb connect` cho địa chỉ được chọn.
 - **Đăng kí ADB Wi-Fi:** mở Wireless debugging → Pair device with pairing code trên điện thoại trước khi chọn mục này. Chọn dịch vụ ghép đôi được tìm thấy qua mDNS rồi nhập mã 6 chữ số để chạy `adb pair`. Sau đó có thể dùng mục kết nối nếu ADB chưa tự kết nối.
@@ -166,7 +167,6 @@ Ví dụ cấu hình:
 {
   "lang": "en",
   "show_screen": false,
-  "stay-awake": true,
   "no-audio": false,
   "devices": [
     {"id": "MA_THIET_BI", "name": "Điện thoại cá nhân"}
@@ -177,10 +177,11 @@ Ví dụ cấu hình:
 | Cấu hình | Tham số thêm vào scrcpy |
 | --- | --- |
 | `show_screen: false` | `--turn-screen-off`, tắt màn hình điện thoại khi mở scrcpy |
-| `stay-awake: true` | `--stay-awake` |
 | `no-audio: true` | `--no-audio` |
 
 Giá trị đảo lại sẽ không thêm tham số tương ứng. `show_screen` điều khiển tham số tắt màn hình điện thoại, cửa sổ scrcpy trên máy tính vẫn mở.
+
+Keep awake đọc bằng `adb -s <id> shell settings get global stay_on_while_plugged_in`: `0` hoặc `null` là tắt, số dương là bật. Bật bằng `settings put global stay_on_while_plugged_in 7`, tắt bằng `0`. Không đọc/lưu trạng thái Keep awake trong JSON và không đổi trạng thái khi mở scrcpy. Nếu đọc lỗi, hiển thị `[?] Keep awake` kèm thông báo lỗi.
 
 ## Chép sang máy khác
 

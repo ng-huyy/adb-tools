@@ -14,6 +14,8 @@ String tr(String key, [List<Object?> values = const []]) {
 
 const _messages = <String, Map<String, String>>{
   'en': {
+    'keepAwake': 'Keep awake',
+    'invalidAwakeState': 'Invalid Keep awake value returned by ADB: {0}',
     'exit': 'Exit',
     'noDevicesMenu':
         'No ADB devices connected. Connect or pair over Wi-Fi; Q/Esc to exit.',
@@ -62,6 +64,8 @@ const _messages = <String, Map<String, String>>{
         'Could not run {0}. Check adb in PATH and scrcpy/scrcpy.exe.',
   },
   'vi': {
+    'keepAwake': 'Giữ thiết bị thức (Keep awake)',
+    'invalidAwakeState': 'Giá trị Keep awake từ ADB không hợp lệ: {0}',
     'exit': 'Thoát',
     'noDevicesMenu':
         'Chưa có thiết bị ADB. Kết nối hoặc đăng kí qua Wi-Fi; Q/Esc để thoát.',

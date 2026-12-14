@@ -148,6 +148,7 @@ While scrcpy is running, focus the ADB Tools terminal and press **Tab** to open 
 
 Use ↑/↓ and Enter to select an action, or Q/Esc to go back:
 
+- **Start awake / Stop awake:** reads the device state when opening the menu. Shows Stop awake when enabled and Start awake when disabled. Press Enter to toggle; closing the menu preserves device selection.
 - **Rename:** rename the selected device (available only when a device is connected).
 - **Connect ADB Wi-Fi:** run `adb mdns services`, list discovered Wi-Fi connection services, then run `adb connect` for the selected address.
 - **Pair ADB Wi-Fi:** first open Wireless debugging → Pair device with pairing code on the phone. Select the discovered mDNS pairing service and enter its six-digit code to run `adb pair`. Use Connect afterward if ADB has not connected automatically.
@@ -166,7 +167,6 @@ Example configuration:
 {
   "lang": "en",
   "show_screen": false,
-  "stay-awake": true,
   "no-audio": false,
   "devices": [
     {"id": "DEVICE_SERIAL", "name": "Personal phone"}
@@ -177,10 +177,11 @@ Example configuration:
 | Setting | Argument added to scrcpy |
 | --- | --- |
 | `show_screen: false` | `--turn-screen-off`, turns off the phone's screen when scrcpy launches |
-| `stay-awake: true` | `--stay-awake` |
 | `no-audio: true` | `--no-audio` |
 
 Using the opposite value omits the corresponding argument. `show_screen` controls the argument that turns off the phone's screen; the scrcpy window on the computer remains open.
+
+Keep awake reads `adb -s <id> shell settings get global stay_on_while_plugged_in`: `0` or `null` means disabled, a positive number means enabled. Enable with `settings put global stay_on_while_plugged_in 7`, disable with `0`. Keep awake state is neither read from nor saved to JSON, and launching scrcpy leaves it unchanged. Read failures show `[?] Keep awake` with an error message.
 
 ## Copy to another machine
 
